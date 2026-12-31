@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Karola Joyas</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;700&family=Great+Vibes&family=Karla:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--oro:#b08a2e;--texto:#6f551a;--suave:#faf8f3}
+*{box-sizing:border-box}
+body{margin:0;color:var(--texto);font:16px/1.6 Karla,sans-serif;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='700' height='700' fill='none' stroke='%23c9a44a' opacity='.45'%3E%3Cpath stroke-width='2' d='M0 90L110 140 150 135 240 230 330 250 350 340 470 390 520 500 640 560 700 690'/%3E%3Cpath d='M240 230L300 150 290 80 340 0M470 390L560 350 700 370M350 340L260 420 270 520 180 600 170 700'/%3E%3C/svg%3E")}
+h1,h2,h3{font-family:'Cormorant Garamond',serif;line-height:1.15;margin:0 0 .6rem}
+h1,h2,.marca{font-family:'Great Vibes',cursive;font-weight:400;background:linear-gradient(100deg,#7a5a12,#c9a23f 45%,#8a6818 70%,#b8923a);-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1.35}
+h1{font-size:clamp(3.5rem,10vw,7rem)}
+h2{font-size:3.2rem}
+button,input,select{font:inherit;border-radius:2px;padding:.5rem .9rem;border:1px solid var(--oro)}
+button{background:#fff;color:var(--texto);cursor:pointer}
+button.oro{background:linear-gradient(120deg,#e6cc7d,#c9a23f);color:#2f2300;font-weight:600}
+:focus-visible{outline:3px solid var(--oro);outline-offset:2px}
+aside{position:fixed;top:0;bottom:0;left:0;width:240px;background:var(--suave);border-right:2px solid var(--oro);padding:1rem;display:flex;flex-direction:column;gap:.7rem;overflow:auto}
+.marca{font-size:2.3rem;text-decoration:none}
+nav{display:flex;flex-direction:column;margin-top:1rem}
+nav a{font:700 1.35rem 'Cormorant Garamond',serif;color:var(--texto);text-decoration:none;padding:.5rem .6rem;border-bottom:1px solid #e5d7ad}
+nav a[aria-current]{background:#fff;border-left:4px solid var(--oro)}
+main{margin-left:240px;padding:3rem 5vw 6rem;min-height:100vh}
+.lobby{text-align:center;padding-top:8vh}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1.5rem}
+article{background:#fff;border:1px solid var(--oro);padding:.8rem;display:flex;flex-direction:column;gap:.4rem;border-radius:40px 3px}
+.foto{aspect-ratio:1;background:var(--suave) center/contain no-repeat;display:grid;place-items:center;font-size:3rem}
+article h3{font-size:1.5rem;margin:0}
+dialog{background:#fff;color:var(--texto);border:2px solid var(--oro);width:min(94vw,34rem);max-height:88vh}
+dialog::backdrop{background:#0006}
+dialog input,dialog select{width:100%;margin-bottom:.6rem}
+.fila{display:flex;justify-content:space-between;gap:.8rem;align-items:center;border-bottom:1px solid var(--oro);padding:.5rem 0}
+.cerrar{float:right}
+#bAdmin{position:fixed;right:14px;bottom:14px;width:30px;height:30px;padding:0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fbeeb8,#c9a23f 55%,#7a5a12);opacity:.75}
+#aviso{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:#fff;border:2px solid var(--oro);padding:.8rem 1.2rem;width:max-content;max-width:92vw;z-index:9}
+#demo{margin-left:240px;background:#f3ead0;padding:.4rem 5vw;font-size:.9rem}
+@media(max-width:720px){aside{position:static;width:auto;border-right:0;border-bottom:2px solid var(--oro)}nav{flex-direction:row;flex-wrap:wrap;margin:0}nav a{font-size:1.15rem}main,#demo{margin-left:0}}
+</style>
+</head>
+<body>
+<aside>
+  <button id="bLogin">Iniciar sesión</button>
+  <a class="marca" href="#inicio">Karola Joyas</a>
+  <button id="bCarrito" class="oro">Carrito (0)</button>
+  <nav id="menu" aria-label="Categorías"></nav>
+</aside>
+<div id="demo" hidden>Modo de prueba: el ingreso es simulado y los datos quedan solo en este navegador. Clave de administradora: karola123</div>
+<main id="catalogo"></main>
+<button id="bAdmin" aria-label="Administración"></button>
+<dialog id="modal"><button class="cerrar" id="bCerrar">Cerrar</button><div id="contenido"></div></dialog>
+<div id="aviso" role="status" hidden></div>
+
+<script type="module">
+// ===== CONFIGURACIÓN (completar para la tienda real) =====
+const firebaseConfig = { apiKey:"", authDomain:"", projectId:"", appId:"" };
+const ADMIN_EMAIL = "admin@ejemplo.com";
+const EMAIL_AVISOS = ""; // opcional: correo que recibe cada compra (FormSubmit)
+// =========================================================
+const DEMO = !firebaseConfig.apiKey;
+const CATS = ["Anillos","Collares","Aros","Pulseras","Dijes"];
+const $ = id => document.getElementById(id);
+const esc = t => String(t??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const plata = n => Number(n).toLocaleString("es-AR",{style:"currency",currency:"ARS"});
+let productos=[], pedidos=[], carrito=[], usuario=null, admin=false, vista="", api;
+
+function aviso(t){ ($("modal").open?$("modal"):document.body).append($("aviso")); $("aviso").textContent=t; $("aviso").hidden=false; clearTimeout(aviso.t); aviso.t=setTimeout(()=>$("aviso").hidden=true,5000); }
+
+function pintar(){
+  const actual=CATS.find(c=>"#"+c===location.hash);
+  $("menu").innerHTML=["Inicio",...CATS].map(c=>`<a href="#${c==="Inicio"?"inicio":c}" ${c===(actual||"Inicio")?'aria-current="page"':""}>${c}</a>`).join("");
+  const lista=productos.filter(p=>p.cat===actual);
+  $("catalogo").innerHTML=actual?`<h2>${actual}</h2><div class="grid">${lista.map(p=>`<article>
+      <div class="foto" role="img" aria-label="${esc(p.nombre)}" ${p.foto?`style="background-image:url('${esc(p.foto)}')"`:""}>${p.foto?"":"◇"}</div>
+      <h3>${esc(p.nombre)}</h3><b>${plata(p.precio)}</b>
+      <button class="oro" data-add="${p.id}">Agregar al carrito</button></article>`).join("")||"<p>Pronto habrá piezas nuevas.</p>"}</div>`
+  :`<div class="lobby"><h1>Karola Joyas</h1><p>Como en el kitsugi, donde el oro une lo que se quebró,<br>cada pieza lleva su propia historia.</p><p>Elegí una categoría para descubrir nuestras joyas.</p></div>`;
+  $("bCarrito").textContent=`Carrito (${carrito.length})`;
+  $("bLogin").textContent=usuario?`Salir (${usuario.nombre})`:"Iniciar sesión con Gmail";
+}
+addEventListener("hashchange",()=>{ pintar(); scrollTo(0,0); });
+
+function abrir(v){ vista=v; dibujar(); if(!$("modal").open) $("modal").showModal(); }
+function dibujar(){
+  const c=$("contenido");
+  if(vista==="carrito"){
+    const total=carrito.reduce((s,p)=>s+Number(p.precio),0);
+    c.innerHTML=`<h2>Tu carrito</h2>${carrito.map((p,i)=>`<div class="fila"><span>${esc(p.nombre)}</span><span>${plata(p.precio)} <button data-quitar="${i}">Quitar</button></span></div>`).join("")||"<p>Todavía no agregaste piezas.</p>"}
+    <h3>Total: ${plata(total)}</h3><button class="oro" data-comprar ${carrito.length?"":"disabled"}>Comprar</button>
+    ${usuario?"":"<p>Para comprar tenés que ingresar con tu Gmail.</p>"}`;
+  } else if(vista==="login"){
+    c.innerHTML=`<h2>Administración</h2><form id="fAdmin"><input type="password" name="clave" placeholder="Contraseña" required><button class="oro">Entrar</button></form>`;
+  } else if(vista==="panel"){
+    c.innerHTML=`<h2>Panel</h2><button data-salir>Cerrar sesión de administradora</button>
+    <h3>Compras recibidas</h3>${pedidos.map(o=>`<div class="fila"><span><b>${esc(o.nombre)}</b> (${esc(o.email)})<br>${o.items.map(i=>esc(i.nombre)).join(", ")}<br>${new Date(o.fecha).toLocaleString("es-AR")}</span><b>${plata(o.total)}</b></div>`).join("")||"<p>Aún no hay compras.</p>"}
+    <h3>Agregar artículo</h3><form id="fProd"><input name="nombre" placeholder="Nombre" required maxlength="60">
+    <input name="precio" type="number" min="1" placeholder="Precio en pesos" required>
+    <select name="cat">${CATS.map(x=>`<option>${x}</option>`).join("")}</select>
+    <label>Foto (JPG o PNG)<input name="foto" type="file" accept="image/png,image/jpeg"></label><button class="oro">Publicar</button></form>
+    <h3>Publicados</h3>${productos.map(p=>`<div class="fila"><span>${esc(p.nombre)}</span><button data-borrar="${p.id}">Eliminar</button></div>`).join("")}`;
+  }
+}
+// Redibuja el panel sin borrar lo que se está escribiendo
+function actualizar(){ pintar(); if(vista==="carrito") dibujar(); if(vista==="panel"){ const f=$("fProd"); dibujar(); if(f) $("fProd").replaceWith(f); } }
+
+const achicar = async file => { const img=await createImageBitmap(file), k=Math.min(1,700/Math.max(img.width,img.height)), cv=document.createElement("canvas"); cv.width=img.width*k; cv.height=img.height*k; const x=cv.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,cv.width,cv.height); cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height); return cv.toDataURL("image/jpeg",.8); };
+
+function nuevoPedido(o){
+  aviso(`Nueva compra de ${o.nombre}: ${plata(o.total)}`);
+  if(window.Notification?.permission==="granted") new Notification("Karola Joyas",{body:`Nueva compra de ${o.nombre}`});
+}
+
+function iniciarDemo(){
+  $("demo").hidden=false;
+  const leer=(k,d)=>JSON.parse(localStorage.getItem(k))??d, guardar=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+  const cargar=()=>{ productos=leer("kj_prod",CATS.map((c,i)=>({id:"d"+i,cat:c,nombre:`${c.replace(/s$/,"")} de muestra`,precio:12000+i*3000}))); pedidos=leer("kj_ped",[]); actualizar(); };
+  addEventListener("storage",e=>{ const antes=pedidos.length; cargar(); if(admin&&e.key==="kj_ped"&&pedidos.length>antes) nuevoPedido(pedidos[0]); });
+  api={
+    login:async()=>{ usuario={nombre:"Cliente de prueba",email:"prueba@gmail.com"}; pintar(); },
+    logout:async()=>{ usuario=null; pintar(); },
+    entrarAdmin:async c=>{ if(c!=="karola123") throw 0; admin=true; },
+    salirAdmin:async()=>{ admin=false; },
+    agregar:async p=>{ guardar("kj_prod",[...productos,{...p,id:"p"+Date.now()}]); cargar(); },
+    borrar:async id=>{ guardar("kj_prod",productos.filter(p=>p.id!==id)); cargar(); },
+    comprar:async o=>{ guardar("kj_ped",[o,...pedidos]); cargar(); }
+  };
+  cargar();
+}
+
+async function iniciarFirebase(){
+  const base="https://www.gstatic.com/firebasejs/10.12.2/firebase-";
+  const [A,U,D]=await Promise.all(["app","auth","firestore"].map(m=>import(base+m+".js")));
+  const app=A.initializeApp(firebaseConfig), auth=U.getAuth(app), db=D.getFirestore(app);
+  let dejar;
+  D.onSnapshot(D.collection(db,"productos"),s=>{ productos=s.docs.map(d=>({...d.data(),id:d.id})); actualizar(); });
+  U.onAuthStateChanged(auth,u=>{
+    const via=u?.providerData[0]?.providerId;
+    admin=via==="password"&&u.email===ADMIN_EMAIL;
+    usuario=via==="google.com"?{uid:u.uid,nombre:u.displayName,email:u.email}:null;
+    dejar?.(); dejar=null; pedidos=[];
+    if(admin){ let primera=true;
+      dejar=D.onSnapshot(D.query(D.collection(db,"pedidos"),D.orderBy("fecha","desc")),s=>{
+        pedidos=s.docs.map(d=>d.data());
+        if(!primera) s.docChanges().filter(c=>c.type==="added").forEach(c=>nuevoPedido(c.doc.data()));
+        primera=false; actualizar(); });
+      if(vista==="login") abrir("panel");
+    }
+    actualizar();
+  });
+  api={
+    login:async()=>{ const r=await U.signInWithPopup(auth,new U.GoogleAuthProvider()); if(!r.user.email.endsWith("@gmail.com")){ await U.signOut(auth); aviso("Usá una cuenta de Gmail."); } },
+    logout:()=>U.signOut(auth),
+    entrarAdmin:c=>U.signInWithEmailAndPassword(auth,ADMIN_EMAIL,c),
+    salirAdmin:()=>U.signOut(auth),
+    agregar:p=>D.addDoc(D.collection(db,"productos"),p),
+    borrar:id=>D.deleteDoc(D.doc(db,"productos",id)),
+    comprar:async o=>{ await D.addDoc(D.collection(db,"pedidos"),{...o,uid:usuario.uid});
+      if(EMAIL_AVISOS) fetch("https://formsubmit.co/ajax/"+EMAIL_AVISOS,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({cliente:o.nombre,email:o.email,total:o.total,articulos:o.items.map(i=>i.nombre).join(", ")})}).catch(()=>{}); }
+  };
+}
+
+$("bCerrar").onclick=()=>$("modal").close();
+$("modal").onclose=()=>vista="";
+$("bCarrito").onclick=()=>abrir("carrito");
+$("bAdmin").onclick=()=>abrir(admin?"panel":"login");
+$("bLogin").onclick=async()=>{ try{ await (usuario?api.logout():api.login()); }catch{ aviso("No se pudo ingresar. Intentá de nuevo."); } };
+
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  const d=b.dataset;
+  try{
+    if(d.add){ carrito.push(productos.find(p=>p.id===d.add)); pintar(); aviso("Agregado al carrito"); }
+    if(d.quitar){ carrito.splice(d.quitar,1); pintar(); dibujar(); }
+    if(d.borrar && b.textContent==="Eliminar"){ b.textContent="Confirmar eliminación"; }
+    else if(d.borrar) await api.borrar(d.borrar);
+    if("salir" in d){ await api.salirAdmin(); $("modal").close(); }
+    if("comprar" in d){
+      if(!usuario){ await api.login(); dibujar(); return; }
+      b.disabled=true;
+      const items=carrito.map(p=>({id:p.id,nombre:p.nombre,precio:Number(p.precio)}));
+      await api.comprar({nombre:usuario.nombre,email:usuario.email,items,total:items.reduce((s,i)=>s+i.precio,0),fecha:Date.now()});
+      carrito=[]; pintar();
+      $("contenido").innerHTML="<h2>Gracias, pronto te contactaremos</h2>"; vista="";
+    }
+  }catch{ b.disabled=false; aviso("No se pudo completar. Revisá tu conexión e intentá de nuevo."); }
+});
+
+document.addEventListener("submit",async e=>{
+  e.preventDefault();
+  const f=e.target;
+  try{
+    if(f.id==="fAdmin"){ window.Notification?.requestPermission(); await api.entrarAdmin(f.clave.value); if(admin) abrir("panel"); }
+    if(f.id==="fProd"){ const file=f.foto.files[0];
+      await api.agregar({nombre:f.nombre.value,precio:Number(f.precio.value),cat:f.cat.value,foto:file?await achicar(file):""});
+      f.reset(); aviso("Artículo publicado"); }
+  }catch{ aviso(f.id==="fAdmin"?"Contraseña incorrecta.":"No se pudo publicar. Probá con otra foto."); }
+});
+
+pintar();
+DEMO?iniciarDemo():iniciarFirebase().catch(()=>aviso("No se pudo conectar con la tienda."));
+</script>
+</body>
+</html>
